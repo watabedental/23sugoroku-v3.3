@@ -1,0 +1,1684 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>東京23区　乗り換えすごろく</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Noto Sans JP', 'Inter', system-ui, sans-serif;
+      background-color: #ffffff;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+      background-color: #ffffff;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.35);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-white text-slate-900">
+  <!-- ヘッダー -->
+  <header class="bg-white/95 border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-rose-50 border border-rose-300 flex items-center justify-center text-rose-700 font-bold text-lg">
+        23
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900">東京23区　乗り換えすごろく</h1>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <label class="text-xs text-slate-700 flex items-center gap-1.5 bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200">
+        人数
+        <select id="playerCountSelect" class="bg-transparent text-slate-900 font-medium focus:outline-none">
+          <option value="2">2人</option>
+          <option value="3">3人</option>
+          <option value="4" selected>4人</option>
+        </select>
+      </label>
+
+      <label class="text-xs text-slate-700 flex items-center gap-1.5 bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200">
+        モード
+        <select id="modeSelect" class="bg-transparent text-slate-900 font-medium focus:outline-none">
+          <option value="ai" selected>1P + AI対戦</option>
+          <option value="local">ローカル交互</option>
+        </select>
+      </label>
+
+      <button id="rulesBtn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition">
+        ルール
+      </button>
+      <div class="flex items-center gap-1.5 bg-slate-100 px-2 py-1 rounded-lg border border-slate-200">
+        <button id="seToggleBtn" type="button" class="px-2 py-1 rounded-md text-xs font-semibold bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 transition" title="効果音のON/OFF">
+          🔊 SE ON
+        </button>
+        <button id="bgmToggleBtn" type="button" class="px-2 py-1 rounded-md text-xs font-semibold bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 transition" title="BGMのON/OFF">
+          🎵 BGM OFF
+        </button>
+        <label class="flex items-center gap-1 text-[11px] text-slate-600 pl-1" title="音量">
+          <span>Vol</span>
+          <input id="volumeSlider" type="range" min="0" max="100" value="35" class="w-16 accent-sky-600 cursor-pointer" />
+        </label>
+      </div>
+      <button id="resetBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition">
+        リセット
+      </button>
+    </div>
+  </header>
+
+  <!-- メインレイアウト -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-0 min-h-0">
+    <!-- 路線図Canvasエリア -->
+    <section class="lg:col-span-8 xl:col-span-9 relative h-[62vh] lg:h-[calc(100vh-65px)] min-h-[360px] w-full bg-white overflow-hidden">
+      <canvas id="mapCanvas"></canvas>
+      <div id="mapErrorBanner" class="hidden absolute top-16 left-4 right-4 z-20 bg-rose-50 border border-rose-300 text-rose-800 text-xs px-3.5 py-2.5 rounded-xl shadow"></div>
+
+      <!-- Googleマップ風 ズーム・パン操作コントロール -->
+      <div class="absolute bottom-4 left-4 flex flex-wrap items-center gap-1.5 bg-white/95 backdrop-blur border border-slate-200 p-1.5 rounded-xl shadow-md">
+        <button id="zoomInBtn" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-sm" title="拡大">+</button>
+        <button id="zoomOutBtn" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-sm" title="縮小">−</button>
+        <button id="resetViewBtn" class="px-2.5 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium">100%中心</button>
+        <button id="fitViewBtn" class="px-2.5 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium">全体フィット</button>
+        <span id="zoomLabel" class="px-2 text-xs text-slate-600 font-medium">100%</span>
+      </div>
+
+      <!-- 路線凡例 -->
+      <div class="hidden sm:flex flex-wrap items-center gap-x-3 gap-y-1 absolute top-4 left-4 bg-white/95 backdrop-blur border border-slate-200 px-3 py-2 rounded-xl text-[11px] text-slate-700 max-w-md shadow-sm">
+        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#80C241]"></i>山手</span>
+        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#F15A22]"></i>中央/総武</span>
+        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#F62E36]"></i>丸ノ内</span>
+        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#FF9500]"></i>銀座</span>
+        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#009BBF]"></i>東西</span>
+        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#9CAEB7]"></i>日比谷</span>
+        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#C1A470]"></i>有楽町</span>
+        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#00AC9B]"></i>南北</span>
+        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#B6007A]"></i>大江戸</span>
+        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#00B2E5]"></i>京浜東北</span>
+      </div>
+
+      <!-- 選択中駅カード -->
+      <div id="stationTooltip" class="hidden absolute bottom-4 right-4 bg-white/95 backdrop-blur border border-slate-300 px-3.5 py-2.5 rounded-xl shadow-lg text-xs max-w-xs">
+        <div class="font-bold text-slate-900 text-sm" id="tipName">-</div>
+        <div class="text-slate-600 mt-0.5" id="tipWard">-</div>
+        <div class="text-rose-700 font-medium mt-1" id="tipLines">-</div>
+      </div>
+    </section>
+
+    <!-- サイドバー -->
+    <aside class="lg:col-span-4 xl:col-span-3 bg-slate-50 border-t lg:border-t-0 lg:border-l border-slate-200 p-4 flex flex-col gap-4 lg:h-[calc(100vh-65px)] overflow-y-auto custom-scroll">
+      <!-- 現在のゴール駅カード -->
+      <div class="bg-rose-50 border border-rose-300 rounded-2xl p-3.5 shadow-sm">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-[11px] font-bold text-rose-700 uppercase tracking-wider">現在のゴール駅</span>
+          <span class="text-[11px] font-bold bg-rose-600 text-white px-2 py-0.5 rounded-full">停止で +1点</span>
+        </div>
+        <div id="goalStationName" class="text-xl font-extrabold text-rose-950">-</div>
+        <div id="goalStationWard" class="text-xs text-rose-700 mt-0.5">-</div>
+      </div>
+
+      <!-- 現在のターン & サイコロ -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs text-slate-500">現在のターン</span>
+          <span id="turnCounter" class="text-xs font-semibold text-slate-700">Turn 1</span>
+        </div>
+        <div class="flex items-center gap-3 mb-3">
+          <div id="currentPlayerBadge" class="w-4 h-4 rounded-full bg-sky-400 shrink-0 ring-2 ring-slate-200"></div>
+          <div class="min-w-0 flex-1">
+            <div id="currentPlayerName" class="font-bold text-slate-900 truncate">プレイヤー1</div>
+            <div id="currentStationText" class="text-xs text-slate-600 truncate">現在地: 東京 (0/5点)</div>
+          </div>
+          <div id="diceDisplay" class="w-12 h-12 rounded-xl bg-slate-900 text-white font-extrabold text-2xl flex items-center justify-center shadow-inner shrink-0">
+            -
+          </div>
+        </div>
+        <button id="rollDiceBtn" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:bg-slate-300 disabled:text-slate-500 text-white font-bold text-sm transition">
+          サイコロを振る
+        </button>
+        <div id="statusMessage" class="mt-2.5 text-xs text-slate-600 leading-relaxed"></div>
+      </div>
+      </div>
+
+      <!-- 路線・行き先選択（ターンごとに選択・ロックなし） -->
+      <div id="branchPanel" class="bg-white border border-amber-300 rounded-2xl p-3.5 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-bold text-amber-800 uppercase tracking-wider">路線・行き先選択</h2>
+          <span id="remainingStepsBadge" class="text-xs font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">残り 0 歩</span>
+        </div>
+        <div id="branchChoices" class="flex flex-col gap-1.5">
+          <div class="text-xs text-slate-500">今回の路線・行き先を選択してください。</div>
+        </div>
+      </div>
+
+      <!-- プレイヤー一覧（スコア進捗） -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wider">スコア状況</h2>
+          <span class="text-xs font-bold text-rose-700">目標 5点</span>
+        </div>
+        <div id="playersList" class="flex flex-col gap-2"></div>
+      </div>
+
+      <!-- イベントログ -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-3.5 flex-1 min-h-[150px] flex flex-col shadow-sm">
+        <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">ログ</h2>
+        <div id="eventLog" class="flex-1 overflow-y-auto custom-scroll space-y-1.5 text-xs"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ルールモーダル -->
+  <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-bold text-slate-900">ルール説明（候補案①：桃鉄風ゴール駅競争）</h3>
+        <button id="closeRulesBtn" class="text-slate-400 hover:text-slate-700 text-lg">✕</button>
+      </div>
+      <ul class="space-y-2 text-xs sm:text-sm text-slate-700 leading-relaxed list-disc pl-5">
+        <li>全員「東京」駅からスタートします。</li>
+        <li>現在の<strong>ゴール駅（GOAL）</strong>がランダムに設定されます。</li>
+        <li>各ターンで出発路線・行き先を選択（ターンを跨いだロックはなし）してサイコロを振ります。</li>
+        <li>サイコロの出目だけ選択した方向へ進み、路線末端を越える場合は末端駅で停車します。</li>
+        <li><strong>ゴール駅に停止（残り歩数0、または末端停車）した場合のみ +1点</strong>を獲得します。通過しただけでは得点になりません。</li>
+        <li>ゴール達成後、次のゴール駅がランダムで再設定されます。<strong>先に5点獲得したプレイヤーが勝利</strong>です。</li>
+        <li>Googleマップのように1本指ドラッグ（慣性付き）・2本指ピンチズーム・ダブルタップ拡大に対応しています。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 勝利モーダル -->
+  <div id="winModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white border border-rose-300 rounded-2xl max-w-md w-full p-6 text-center shadow-2xl">
+      <div class="text-3xl mb-2">🏆</div>
+      <h3 id="winnerTitle" class="text-xl font-bold text-slate-900 mb-1">優勝！</h3>
+      <p id="winnerDesc" class="text-sm text-slate-600 mb-5"></p>
+      <button id="playAgainBtn" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm">
+        もう一度遊ぶ
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. 路線カラー定義 & 勝利スコア定数
+    // =========================================================
+    const WIN_SCORE = 5;
+
+    const LINE_COLORS = {
+      JY: '#80C241', // 山手線
+      CH: '#F15A22', // 中央線/総武線
+      M:  '#F62E36', // 丸ノ内線
+      G:  '#FF9500', // 銀座線
+      T:  '#009BBF', // 東西線
+      H:  '#9CAEB7', // 日比谷線
+      Y:  '#C1A470', // 有楽町線
+      N:  '#00AC9B', // 南北線
+      E:  '#B6007A', // 都営大江戸線
+      JK: '#00B2E5', // 京浜東北線
+    };
+    const LINE_NAMES = {
+      JY: '山手線',
+      CH: '中央線/総武線',
+      M:  '丸ノ内線',
+      G:  '銀座線',
+      T:  '東西線',
+      H:  '日比谷線',
+      Y:  '有楽町線',
+      N:  '南北線',
+      E:  '都営大江戸線',
+      JK: '京浜東北線',
+    };
+
+    // 東京駅からの出発候補（何線のどこ行きか）
+    const TOKYO_DEPARTURES = [
+      { line: 'JY', label: '山手線 外回り（有楽町・品川・渋谷方面）', nextId: 'yurakucho', dir: 1 },
+      { line: 'JY', label: '山手線 内回り（秋葉原・上野・池袋方面）', nextId: 'akihabara', dir: -1 },
+      { line: 'CH', label: '中央線 中野・荻窪方面', nextId: 'ochanomizu', dir: 1 },
+      { line: 'M',  label: '丸ノ内線 銀座・新宿・荻窪方面', nextId: 'ginza', dir: 1 },
+      { line: 'M',  label: '丸ノ内線 大手町・池袋方面', nextId: 'otemachi', dir: -1 },
+      { line: 'JK', label: '京浜東北線 横浜・蒲田方面', nextId: 'yurakucho', dir: 1 },
+      { line: 'JK', label: '京浜東北線 大宮・赤羽方面', nextId: 'akihabara', dir: -1 },
+    ];
+
+    // =========================================================
+    // 2. 駅データ（山手線29駅＋主要路線ネットワーク・間引きなし）
+    // =========================================================
+    const STATIONS = [
+      // --- 山手線 29駅 ---
+      { id: 'tokyo', name: '東京', ward: '千代田区', x: 650, y: 455, lines: ['JY','CH','M','JK'] },
+      { id: 'yurakucho', name: '有楽町', ward: '千代田区', x: 635, y: 495, lines: ['JY','Y','JK'] },
+      { id: 'shimbashi', name: '新橋', ward: '港区', x: 615, y: 535, lines: ['JY','G','JK'] },
+      { id: 'hamamatsucho', name: '浜松町', ward: '港区', x: 595, y: 580, lines: ['JY','JK','E'] },
+      { id: 'tamachi', name: '田町', ward: '港区', x: 565, y: 615, lines: ['JY','JK'] },
+      { id: 'takanawa', name: '高輪ゲートウェイ', ward: '港区', x: 535, y: 642, lines: ['JY','JK'] },
+      { id: 'shinagawa', name: '品川', ward: '港区', x: 500, y: 665, lines: ['JY','JK'] },
+      { id: 'osaki', name: '大崎', ward: '品川区', x: 455, y: 655, lines: ['JY'] },
+      { id: 'gotanda', name: '五反田', ward: '品川区', x: 425, y: 632, lines: ['JY'] },
+      { id: 'meguro', name: '目黒', ward: '品川区', x: 400, y: 600, lines: ['JY','N'] },
+      { id: 'ebisu', name: '恵比寿', ward: '渋谷区', x: 392, y: 560, lines: ['JY','H'] },
+      { id: 'shibuya', name: '渋谷', ward: '渋谷区', x: 385, y: 515, lines: ['JY','G','Y'] },
+      { id: 'harajuku', name: '原宿', ward: '渋谷区', x: 395, y: 472, lines: ['JY'] },
+      { id: 'yoyogi', name: '代々木', ward: '渋谷区', x: 405, y: 432, lines: ['JY','CH','E'] },
+      { id: 'shinjuku', name: '新宿', ward: '新宿区', x: 415, y: 390, lines: ['JY','CH','M','E'] },
+      { id: 'shinokubo', name: '新大久保', ward: '新宿区', x: 422, y: 348, lines: ['JY'] },
+      { id: 'takadanobaba', name: '高田馬場', ward: '新宿区', x: 432, y: 308, lines: ['JY','T'] },
+      { id: 'mejiro', name: '目白', ward: '豊島区', x: 455, y: 278, lines: ['JY'] },
+      { id: 'ikebukuro', name: '池袋', ward: '豊島区', x: 495, y: 262, lines: ['JY','M','Y'] },
+      { id: 'otsuka', name: '大塚', ward: '豊島区', x: 542, y: 262, lines: ['JY','E'] },
+      { id: 'sugamo', name: '巣鴨', ward: '豊島区', x: 585, y: 268, lines: ['JY','N'] },
+      { id: 'komagome', name: '駒込', ward: '北区', x: 625, y: 278, lines: ['JY','N'] },
+      { id: 'tabata', name: '田端', ward: '北区', x: 668, y: 295, lines: ['JY','JK'] },
+      { id: 'nishinippori', name: '西日暮里', ward: '荒川区', x: 702, y: 315, lines: ['JY','JK'] },
+      { id: 'nippori', name: '日暮里', ward: '荒川区', x: 726, y: 338, lines: ['JY','JK'] },
+      { id: 'uguisudani', name: '鶯谷', ward: '台東区', x: 726, y: 372, lines: ['JY','JK'] },
+      { id: 'ueno', name: '上野', ward: '台東区', x: 718, y: 405, lines: ['JY','G','H','JK'] },
+      { id: 'okachimachi', name: '御徒町', ward: '台東区', x: 702, y: 425, lines: ['JY','JK'] },
+      { id: 'akihabara', name: '秋葉原', ward: '千代田区', x: 682, y: 440, lines: ['JY','CH','H','JK'] },
+
+      // --- 中央線/総武線 ---
+      { id: 'ochanomizu', name: '御茶ノ水', ward: '千代田区', x: 620, y: 425, lines: ['CH','M'] },
+      { id: 'iidabashi', name: '飯田橋', ward: '新宿区', x: 555, y: 412, lines: ['CH','Y','N','E'] },
+      { id: 'ichigaya', name: '市ヶ谷', ward: '新宿区', x: 512, y: 412, lines: ['CH','Y','N'] },
+      { id: 'yotsuya', name: '四ツ谷', ward: '新宿区', x: 472, y: 406, lines: ['CH','M','N'] },
+      { id: 'nakano', name: '中野', ward: '中野区', x: 350, y: 375, lines: ['CH','T'] },
+      { id: 'koenji', name: '高円寺', ward: '杉並区', x: 295, y: 372, lines: ['CH'] },
+      { id: 'asagaya', name: '阿佐ヶ谷', ward: '杉並区', x: 245, y: 372, lines: ['CH'] },
+      { id: 'ogikubo', name: '荻窪', ward: '杉並区', x: 192, y: 375, lines: ['CH','M'] },
+      { id: 'kinshicho', name: '錦糸町', ward: '墨田区', x: 792, y: 465, lines: ['CH','H'] },
+      { id: 'kameido', name: '亀戸', ward: '江東区', x: 845, y: 465, lines: ['CH'] },
+      { id: 'shin_koiwa', name: '新小岩', ward: '葛飾区', x: 925, y: 455, lines: ['CH'] },
+
+      // --- 丸ノ内線 ---
+      { id: 'ginza', name: '銀座', ward: '中央区', x: 655, y: 505, lines: ['M','G','H'] },
+      { id: 'kasumigaseki', name: '霞ヶ関', ward: '千代田区', x: 585, y: 495, lines: ['M','H','Y'] },
+      { id: 'akasaka_mitsuke', name: '赤坂見附', ward: '港区', x: 530, y: 485, lines: ['M','G'] },
+      { id: 'shinjuku_gyoemmae', name: '新宿御苑前', ward: '新宿区', x: 458, y: 432, lines: ['M'] },
+      { id: 'shin_nakano', name: '新中野', ward: '中野区', x: 345, y: 332, lines: ['M'] },
+      { id: 'minami_asagaya', name: '南阿佐ヶ谷', ward: '杉並区', x: 250, y: 418, lines: ['M'] },
+
+      // --- 銀座線 ---
+      { id: 'asakusa', name: '浅草', ward: '台東区', x: 785, y: 382, lines: ['G'] },
+      { id: 'tawaramachi', name: '田原町', ward: '台東区', x: 755, y: 392, lines: ['G'] },
+      { id: 'inaricho', name: '稲荷町', ward: '台東区', x: 738, y: 400, lines: ['G'] },
+      { id: 'nihombashi', name: '日本橋', ward: '中央区', x: 685, y: 482, lines: ['G','T'] },
+      { id: 'kyobashi', name: '京橋', ward: '中央区', x: 672, y: 495, lines: ['G'] },
+      { id: 'tameike', name: '溜池山王', ward: '港区', x: 565, y: 522, lines: ['G','N'] },
+      { id: 'aoyama_itchome', name: '青山一丁目', ward: '港区', x: 482, y: 515, lines: ['G','E'] },
+      { id: 'omotesando', name: '表参道', ward: '港区', x: 438, y: 525, lines: ['G'] },
+
+      // --- 東西線 ---
+      { id: 'kudanshita', name: '九段下', ward: '千代田区', x: 590, y: 438, lines: ['T'] },
+      { id: 'otemachi', name: '大手町', ward: '千代田区', x: 658, y: 440, lines: ['T','M','N'] },
+      { id: 'kayabacho', name: '茅場町', ward: '中央区', x: 718, y: 492, lines: ['T','H'] },
+      { id: 'monzen_nakacho', name: '門前仲町', ward: '江東区', x: 778, y: 538, lines: ['T','E'] },
+      { id: 'kiba', name: '木場', ward: '江東区', x: 828, y: 552, lines: ['T'] },
+      { id: 'toyocho', name: '東陽町', ward: '江東区', x: 878, y: 555, lines: ['T'] },
+      { id: 'minami_sunamachi', name: '南砂町', ward: '江東区', x: 932, y: 558, lines: ['T'] },
+      { id: 'nishi_kasai', name: '西葛西', ward: '江戸川区', x: 985, y: 562, lines: ['T'] },
+      { id: 'kasai', name: '葛西', ward: '江戸川区', x: 1038, y: 562, lines: ['T'] },
+      { id: 'ochiai', name: '落合', ward: '新宿区', x: 388, y: 308, lines: ['T'] },
+
+      // --- 日比谷線 ---
+      { id: 'nakameguro', name: '中目黒', ward: '目黒区', x: 355, y: 595, lines: ['H'] },
+      { id: 'roppongi', name: '六本木', ward: '港区', x: 485, y: 565, lines: ['H','E'] },
+      { id: 'kamiyacho', name: '神谷町', ward: '港区', x: 548, y: 555, lines: ['H'] },
+      { id: 'tsukiji', name: '築地', ward: '中央区', x: 695, y: 548, lines: ['H'] },
+      { id: 'hatchobori', name: '八丁堀', ward: '中央区', x: 722, y: 522, lines: ['H'] },
+      { id: 'ningyocho', name: '人形町', ward: '中央区', x: 725, y: 465, lines: ['H'] },
+      { id: 'minowa', name: '三ノ輪', ward: '台東区', x: 765, y: 325, lines: ['H'] },
+      { id: 'minami_senju', name: '南千住', ward: '荒川区', x: 795, y: 295, lines: ['H'] },
+      { id: 'kita_senju', name: '北千住', ward: '足立区', x: 825, y: 250, lines: ['H'] },
+
+      // --- 有楽町線 ---
+      { id: 'wakoshi_link_kotake', name: '小竹向原', ward: '練馬区', x: 375, y: 215, lines: ['Y'] },
+      { id: 'hikawadai', name: '氷川台', ward: '練馬区', x: 398, y: 235, lines: ['Y'] },
+      { id: 'heiwadai', name: '平和台', ward: '練馬区', x: 422, y: 248, lines: ['Y'] },
+      { id: 'kanamecho', name: '要町', ward: '豊島区', x: 455, y: 252, lines: ['Y'] },
+      { id: 'gogakuji', name: '護国寺', ward: '文京区', x: 538, y: 312, lines: ['Y'] },
+      { id: 'edogawabashi', name: '江戸川橋', ward: '文京区', x: 545, y: 358, lines: ['Y'] },
+      { id: 'kojimachi', name: '麹町', ward: '千代田区', x: 542, y: 452, lines: ['Y'] },
+      { id: 'tsukishima', name: '月島', ward: '中央区', x: 738, y: 582, lines: ['Y','E'] },
+      { id: 'toyosu', name: '豊洲', ward: '江東区', x: 798, y: 618, lines: ['Y'] },
+      { id: 'shin_kiba', name: '新木場', ward: '江東区', x: 878, y: 642, lines: ['Y'] },
+
+      // --- 南北線 ---
+      { id: 'akabane_iwabuchi', name: '赤羽岩淵', ward: '北区', x: 642, y: 155, lines: ['N'] },
+      { id: 'oji_kamiya', name: '志茂', ward: '北区', x: 642, y: 185, lines: ['N'] },
+      { id: 'oji', name: '王子', ward: '北区', x: 642, y: 215, lines: ['N','JK'] },
+      { id: 'nishigahara', name: '西ヶ原', ward: '北区', x: 635, y: 245, lines: ['N'] },
+      { id: 'hon_komagome', name: '本駒込', ward: '文京区', x: 612, y: 312, lines: ['N'] },
+      { id: 'todaimae', name: '東大前', ward: '文京区', x: 602, y: 348, lines: ['N'] },
+      { id: 'korakuen', name: '後楽園', ward: '文京区', x: 585, y: 385, lines: ['N','M'] },
+      { id: 'nagatacho', name: '永田町', ward: '千代田区', x: 552, y: 488, lines: ['N','Y'] },
+      { id: 'azabu_juban', name: '麻布十番', ward: '港区', x: 495, y: 595, lines: ['N','E'] },
+      { id: 'shirokanedai', name: '白金台', ward: '港区', x: 445, y: 605, lines: ['N'] },
+
+      // --- 都営大江戸線 ---
+      { id: 'hikarigaoka', name: '光が丘', ward: '練馬区', x: 265, y: 192, lines: ['E'] },
+      { id: 'nerima', name: '練馬', ward: '練馬区', x: 318, y: 235, lines: ['E'] },
+      { id: 'nerima_kasugacho', name: '練馬春日町', ward: '練馬区', x: 292, y: 212, lines: ['E'] },
+      { id: 'toshimaen', name: '豊島園', ward: '練馬区', x: 345, y: 222, lines: ['E'] },
+      { id: 'nakano_sakaue', name: '中野坂上', ward: '中野区', x: 368, y: 368, lines: ['E','M'] },
+      { id: 'higashi_shinjuku', name: '東新宿', ward: '新宿区', x: 438, y: 348, lines: ['E'] },
+      { id: 'wakamatsu_kawada', name: '若松河田', ward: '新宿区', x: 472, y: 358, lines: ['E'] },
+      { id: 'ushigome_yanagicho', name: '牛込柳町', ward: '新宿区', x: 505, y: 368, lines: ['E'] },
+      { id: 'ueno_okachimachi', name: '上野御徒町', ward: '台東区', x: 706, y: 412, lines: ['E'] },
+      { id: 'shin_okachimachi', name: '新御徒町', ward: '台東区', x: 738, y: 422, lines: ['E'] },
+      { id: 'kuramae', name: '蔵前', ward: '台東区', x: 765, y: 438, lines: ['E'] },
+      { id: 'ryogoku', name: '両国', ward: '墨田区', x: 778, y: 452, lines: ['E','CH'] },
+      { id: 'morishita', name: '森下', ward: '江東区', x: 792, y: 502, lines: ['E'] },
+      { id: 'kiyosumi_shirakawa', name: '清澄白河', ward: '江東区', x: 812, y: 525, lines: ['E'] },
+      { id: 'kachidoki', name: '勝どき', ward: '中央区', x: 718, y: 615, lines: ['E'] },
+      { id: 'shiodome', name: '汐留', ward: '港区', x: 612, y: 552, lines: ['E'] },
+      { id: 'daimon', name: '大門', ward: '港区', x: 598, y: 568, lines: ['E'] },
+
+      // --- 京浜東北線 ---
+      { id: 'higashi_jujo', name: '東十条', ward: '北区', x: 658, y: 238, lines: ['JK'] },
+      { id: 'akabane', name: '赤羽', ward: '北区', x: 662, y: 185, lines: ['JK'] },
+      { id: 'oimachi', name: '大井町', ward: '品川区', x: 472, y: 715, lines: ['JK'] },
+      { id: 'omori', name: '大森', ward: '大田区', x: 448, y: 768, lines: ['JK'] },
+      { id: 'kamata', name: '蒲田', ward: '大田区', x: 418, y: 828, lines: ['JK'] },
+
+      // --- 周辺接続ハブ ---
+      { id: 'itabashi', name: '板橋', ward: '板橋区', x: 515, y: 222, lines: ['JY'] },
+      { id: 'narimasu', name: '成増', ward: '板橋区', x: 432, y: 175, lines: ['Y'] },
+      { id: 'sangenjaya', name: '三軒茶屋', ward: '世田谷区', x: 315, y: 555, lines: ['G'] },
+      { id: 'futako_tamagawa', name: '二子玉川', ward: '世田谷区', x: 245, y: 615, lines: ['G'] },
+      { id: 'kameari', name: '亀有', ward: '葛飾区', x: 895, y: 245, lines: ['JK'] },
+    ];
+
+    // 路線エッジ（隣接接続）
+    const EDGES = [
+      // 山手線ループ
+      ['tokyo','yurakucho','JY'],['yurakucho','shimbashi','JY'],['shimbashi','hamamatsucho','JY'],
+      ['hamamatsucho','tamachi','JY'],['tamachi','takanawa','JY'],['takanawa','shinagawa','JY'],
+      ['shinagawa','osaki','JY'],['osaki','gotanda','JY'],['gotanda','meguro','JY'],
+      ['meguro','ebisu','JY'],['ebisu','shibuya','JY'],['shibuya','harajuku','JY'],
+      ['harajuku','yoyogi','JY'],['yoyogi','shinjuku','JY'],['shinjuku','shinokubo','JY'],
+      ['shinokubo','takadanobaba','JY'],['takadanobaba','mejiro','JY'],['mejiro','ikebukuro','JY'],
+      ['ikebukuro','otsuka','JY'],['otsuka','sugamo','JY'],['sugamo','komagome','JY'],
+      ['komagome','tabata','JY'],['tabata','nishinippori','JY'],['nishinippori','nippori','JY'],
+      ['nippori','uguisudani','JY'],['uguisudani','ueno','JY'],['ueno','okachimachi','JY'],
+      ['okachimachi','akihabara','JY'],['akihabara','tokyo','JY'],
+
+      // 中央線/総武線
+      ['tokyo','ochanomizu','CH'],['ochanomizu','iidabashi','CH'],['iidabashi','ichigaya','CH'],
+      ['ichigaya','yotsuya','CH'],['yotsuya','shinjuku','CH'],['shinjuku','nakano','CH'],
+      ['nakano','koenji','CH'],['koenji','asagaya','CH'],['asagaya','ogikubo','CH'],
+      ['akihabara','ryogoku','CH'],['ryogoku','kinshicho','CH'],['kinshicho','kameido','CH'],
+      ['kameido','shin_koiwa','CH'],
+
+      // 丸ノ内線
+      ['ikebukuro','korakuen','M'],['korakuen','ochanomizu','M'],['ochanomizu','otemachi','M'],
+      ['otemachi','tokyo','M'],['tokyo','ginza','M'],['ginza','kasumigaseki','M'],
+      ['kasumigaseki','akasaka_mitsuke','M'],['akasaka_mitsuke','yotsuya','M'],
+      ['yotsuya','shinjuku_gyoemmae','M'],['shinjuku_gyoemmae','shinjuku','M'],
+      ['shinjuku','nakano_sakaue','M'],['nakano_sakaue','shin_nakano','M'],
+      ['shin_nakano','ogikubo','M'],['nakano_sakaue','minami_asagaya','M'],['minami_asagaya','ogikubo','M'],
+
+      // 銀座線
+      ['asakusa','tawaramachi','G'],['tawaramachi','inaricho','G'],['inaricho','ueno','G'],
+      ['ueno','akihabara','G'],['akihabara','nihombashi','G'],['nihombashi','kyobashi','G'],
+      ['kyobashi','ginza','G'],['ginza','shimbashi','G'],['shimbashi','tameike','G'],
+      ['tameike','akasaka_mitsuke','G'],['akasaka_mitsuke','aoyama_itchome','G'],
+      ['aoyama_itchome','omotesando','G'],['omotesando','shibuya','G'],
+      ['shibuya','sangenjaya','G'],['sangenjaya','futako_tamagawa','G'],
+
+      // 東西線
+      ['nakano','ochiai','T'],['ochiai','takadanobaba','T'],['takadanobaba','iidabashi','T'],
+      ['iidabashi','kudanshita','T'],['kudanshita','otemachi','T'],['otemachi','nihombashi','T'],
+      ['nihombashi','kayabacho','T'],['kayabacho','monzen_nakacho','T'],['monzen_nakacho','kiba','T'],
+      ['kiba','toyocho','T'],['toyocho','minami_sunamachi','T'],['minami_sunamachi','nishi_kasai','T'],
+      ['nishi_kasai','kasai','T'],
+
+      // 日比谷線
+      ['nakameguro','ebisu','H'],['ebisu','roppongi','H'],['roppongi','kamiyacho','H'],
+      ['kamiyacho','kasumigaseki','H'],['kasumigaseki','ginza','H'],['ginza','tsukiji','H'],
+      ['tsukiji','hatchobori','H'],['hatchobori','kayabacho','H'],['kayabacho','ningyocho','H'],
+      ['ningyocho','akihabara','H'],['akihabara','ueno','H'],['ueno','minowa','H'],
+      ['minowa','minami_senju','H'],['minami_senju','kita_senju','H'],
+
+      // 有楽町線
+      ['narimasu','wakoshi_link_kotake','Y'],['wakoshi_link_kotake','hikawadai','Y'],
+      ['hikawadai','heiwadai','Y'],['heiwadai','kanamecho','Y'],['kanamecho','ikebukuro','Y'],
+      ['ikebukuro','gogakuji','Y'],['gogakuji','edogawabashi','Y'],['edogawabashi','iidabashi','Y'],
+      ['iidabashi','ichigaya','Y'],['ichigaya','kojimachi','Y'],['kojimachi','nagatacho','Y'],
+      ['nagatacho','yurakucho','Y'],['yurakucho','tsukishima','Y'],['tsukishima','toyosu','Y'],
+      ['toyosu','shin_kiba','Y'],
+
+      // 南北線
+      ['akabane_iwabuchi','oji_kamiya','N'],['oji_kamiya','oji','N'],['oji','nishigahara','N'],
+      ['nishigahara','komagome','N'],['komagome','hon_komagome','N'],['hon_komagome','todaimae','N'],
+      ['todaimae','korakuen','N'],['korakuen','iidabashi','N'],['iidabashi','ichigaya','N'],
+      ['ichigaya','yotsuya','N'],['yotsuya','nagatacho','N'],['nagatacho','tameike','N'],
+      ['tameike','azabu_juban','N'],['azabu_juban','shirokanedai','N'],['shirokanedai','meguro','N'],
+
+      // 都営大江戸線
+      ['hikarigaoka','nerima_kasugacho','E'],['nerima_kasugacho','nerima','E'],
+      ['nerima','toshimaen','E'],['toshimaen','nerima','E'],['nerima','nakano_sakaue','E'],
+      ['nakano_sakaue','higashi_shinjuku','E'],['higashi_shinjuku','shinjuku','E'],
+      ['shinjuku','yoyogi','E'],['yoyogi','wakamatsu_kawada','E'],['wakamatsu_kawada','ushigome_yanagicho','E'],
+      ['ushigome_yanagicho','iidabashi','E'],['iidabashi','ueno_okachimachi','E'],
+      ['ueno_okachimachi','shin_okachimachi','E'],['shin_okachimachi','kuramae','E'],
+      ['kuramae','ryogoku','E'],['ryogoku','morishita','E'],['morishita','kiyosumi_shirakawa','E'],
+      ['kiyosumi_shirakawa','monzen_nakacho','E'],['monzen_nakacho','tsukishima','E'],
+      ['tsukishima','kachidoki','E'],['kachidoki','shiodome','E'],['shiodome','daimon','E'],
+      ['daimon','hamamatsucho','E'],['hamamatsucho','azabu_juban','E'],['azabu_juban','roppongi','E'],
+      ['roppongi','aoyama_itchome','E'],
+
+      // 京浜東北線
+      ['akabane','higashi_jujo','JK'],['higashi_jujo','oji','JK'],['oji','tabata','JK'],
+      ['tabata','nishinippori','JK'],['nishinippori','nippori','JK'],['nippori','uguisudani','JK'],
+      ['uguisudani','ueno','JK'],['ueno','okachimachi','JK'],['okachimachi','akihabara','JK'],
+      ['akihabara','tokyo','JK'],['tokyo','yurakucho','JK'],['yurakucho','shimbashi','JK'],
+      ['shimbashi','hamamatsucho','JK'],['hamamatsucho','tamachi','JK'],['tamachi','takanawa','JK'],
+      ['takanawa','shinagawa','JK'],['shinagawa','oimachi','JK'],['oimachi','omori','JK'],
+      ['omori','kamata','JK'],
+
+      // 接続リンク
+      ['ikebukuro','itabashi','JY'],['itabashi','otsuka','JY'],
+      ['kita_senju','kameari','JK'],['kameari','shin_koiwa','CH'],
+      ['nerima','ikebukuro','E'],
+    ];
+
+    const stationMap = new Map(STATIONS.map(s => [s.id, s]));
+    const VALID_EDGES = EDGES.filter(([a, b]) => stationMap.has(a) && stationMap.has(b));
+
+    /**
+     * STATIONS と EDGES の路線漏れをチェックし、同一路線の最近傍駅で自動補完する。
+     * 画面上のエラーバナーは出さず、コンソール警告のみを残す。
+     */
+    function auditAndHealRouteNetwork(stations, edges, options = {}) {
+      const {
+        autoConnect = true,
+        syncStationLines = false,
+      } = options;
+
+      const stationById = new Map(stations.map(s => [s.id, s]));
+      const warnings = [];
+      const addedEdges = [];
+
+      const edgeLinesByStation = new Map(stations.map(s => [s.id, new Set()]));
+      const existingEdgePairs = new Set();
+
+      for (const [a, b, line] of edges) {
+        if (!stationById.has(a) || !stationById.has(b)) {
+          warnings.push(`存在しない駅IDを含むエッジを検出: ${a} - ${b} (${line})`);
+          continue;
+        }
+        edgeLinesByStation.get(a).add(line);
+        edgeLinesByStation.get(b).add(line);
+        const pairKey = a < b ? `${line}:${a}:${b}` : `${line}:${b}:${a}`;
+        existingEdgePairs.add(pairKey);
+      }
+
+      for (const st of stations) {
+        const connectedLines = edgeLinesByStation.get(st.id) || new Set();
+        for (const line of st.lines || []) {
+          if (connectedLines.has(line)) continue;
+
+          warnings.push(`路線漏れ検出: ${st.name}(${st.id}) に ${line} のエッジがありません`);
+          if (!autoConnect) continue;
+
+          const candidates = stations
+            .filter(other => other.id !== st.id && (other.lines || []).includes(line))
+            .map(other => ({
+              station: other,
+              dist: Math.hypot(other.x - st.x, other.y - st.y),
+            }))
+            .sort((a, b) => a.dist - b.dist);
+
+          if (candidates.length === 0) {
+            warnings.push(`自動補完不可: ${line} を持つ別駅が見つかりません (${st.id})`);
+            continue;
+          }
+
+          const target = candidates[0].station;
+          const pairKey =
+            st.id < target.id ? `${line}:${st.id}:${target.id}` : `${line}:${target.id}:${st.id}`;
+
+          if (!existingEdgePairs.has(pairKey)) {
+            const newEdge = [st.id, target.id, line];
+            edges.push(newEdge);
+            existingEdgePairs.add(pairKey);
+            edgeLinesByStation.get(st.id).add(line);
+            edgeLinesByStation.get(target.id).add(line);
+            addedEdges.push(newEdge);
+            warnings.push(`自動補完: ${st.name} ⇄ ${target.name} (${line}) を追加`);
+          }
+        }
+      }
+
+      if (syncStationLines) {
+        for (const st of stations) {
+          const lineSet = new Set(st.lines || []);
+          for (const line of edgeLinesByStation.get(st.id) || []) {
+            if (!lineSet.has(line)) {
+              lineSet.add(line);
+              warnings.push(`駅lines同期: ${st.name}(${st.id}) に ${line} を追加`);
+            }
+          }
+          st.lines = Array.from(lineSet);
+        }
+      }
+
+      if (warnings.length > 0) {
+        console.warn('[RouteAudit]', warnings.join('\n'));
+      }
+
+      return { warnings, addedEdges };
+    }
+
+    auditAndHealRouteNetwork(STATIONS, VALID_EDGES, {
+      autoConnect: true,
+      syncStationLines: false,
+    });
+
+    const adjMap = new Map(STATIONS.map(s => [s.id, []]));
+    for (const [a, b, line] of VALID_EDGES) {
+      adjMap.get(a).push({ to: b, line });
+      adjMap.get(b).push({ to: a, line });
+    }
+
+    // 路線ごとの順序付き駅リスト（方向進行＆末端判定用）
+    const linePaths = new Map();
+    for (const lineCode of Object.keys(LINE_COLORS)) {
+      const lineEdges = VALID_EDGES.filter(([, , l]) => l === lineCode);
+      const localAdj = new Map();
+      for (const [a, b] of lineEdges) {
+        if (!localAdj.has(a)) localAdj.set(a, []);
+        if (!localAdj.has(b)) localAdj.set(b, []);
+        localAdj.get(a).push(b);
+        localAdj.get(b).push(a);
+      }
+      const isLoop = lineCode === 'JY';
+      if (isLoop) {
+        const order = [
+          'tokyo','yurakucho','shimbashi','hamamatsucho','tamachi','takanawa','shinagawa',
+          'osaki','gotanda','meguro','ebisu','shibuya','harajuku','yoyogi','shinjuku',
+          'shinokubo','takadanobaba','mejiro','ikebukuro','otsuka','sugamo','komagome',
+          'tabata','nishinippori','nippori','uguisudani','ueno','okachimachi','akihabara'
+        ];
+        linePaths.set(lineCode, { stations: order, isLoop: true });
+      } else {
+        const nodes = Array.from(localAdj.keys());
+        const start = nodes.find(id => (localAdj.get(id) || []).length === 1) || nodes[0] || 'tokyo';
+        const visited = new Set([start]);
+        const order = [start];
+        let curr = start;
+        while (true) {
+          const nexts = (localAdj.get(curr) || []).filter(n => !visited.has(n));
+          if (nexts.length === 0) break;
+          curr = nexts[0];
+          visited.add(curr);
+          order.push(curr);
+        }
+        linePaths.set(lineCode, { stations: order, isLoop: false });
+      }
+    }
+
+    // =========================================================
+    // 3. ゲーム状態
+    // =========================================================
+    const PLAYER_COLORS = ['#0284c7', '#e11d48', '#d97706', '#7c3aed'];
+    const state = {
+      players: [],
+      currentPlayerIdx: 0,
+      turn: 1,
+      remainingSteps: 0,
+      phase: 'roll', // 'roll' | 'moving' | 'gameover'
+      diceValue: null,
+      goalStationId: null,
+      lastGoalStationId: null,
+      logs: [],
+      camera: { x: 0, y: 0, zoom: 1.0 },
+      velocity: { x: 0, y: 0 },
+      isDragging: false,
+      pointerMoved: false,
+      dragStart: { x: 0, y: 0 },
+      activePointers: new Map(),
+      pinchStartDist: null,
+      pinchStartZoom: 1.0,
+      pinchWorldAnchor: null,
+      lastTapTime: 0,
+      hoveredStationId: null,
+      stepTimer: null,
+      aiTimer: null,
+    };
+
+    // =========================================================
+    // 4. DOM参照
+    // =========================================================
+    const canvas = document.getElementById('mapCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const el = {
+      playerCountSelect: document.getElementById('playerCountSelect'),
+      modeSelect: document.getElementById('modeSelect'),
+      resetBtn: document.getElementById('resetBtn'),
+      seToggleBtn: document.getElementById('seToggleBtn'),
+      bgmToggleBtn: document.getElementById('bgmToggleBtn'),
+      volumeSlider: document.getElementById('volumeSlider'),
+      rulesBtn: document.getElementById('rulesBtn'),
+      rulesModal: document.getElementById('rulesModal'),
+      closeRulesBtn: document.getElementById('closeRulesBtn'),
+      winModal: document.getElementById('winModal'),
+      winnerTitle: document.getElementById('winnerTitle'),
+      winnerDesc: document.getElementById('winnerDesc'),
+      playAgainBtn: document.getElementById('playAgainBtn'),
+      goalStationName: document.getElementById('goalStationName'),
+      goalStationWard: document.getElementById('goalStationWard'),
+      turnCounter: document.getElementById('turnCounter'),
+      currentPlayerBadge: document.getElementById('currentPlayerBadge'),
+      currentPlayerName: document.getElementById('currentPlayerName'),
+      currentStationText: document.getElementById('currentStationText'),
+      diceDisplay: document.getElementById('diceDisplay'),
+      rollDiceBtn: document.getElementById('rollDiceBtn'),
+      statusMessage: document.getElementById('statusMessage'),
+      remainingStepsBadge: document.getElementById('remainingStepsBadge'),
+      branchChoices: document.getElementById('branchChoices'),
+      playersList: document.getElementById('playersList'),
+      eventLog: document.getElementById('eventLog'),
+      zoomInBtn: document.getElementById('zoomInBtn'),
+      zoomOutBtn: document.getElementById('zoomOutBtn'),
+      resetViewBtn: document.getElementById('resetViewBtn'),
+      fitViewBtn: document.getElementById('fitViewBtn'),
+      zoomLabel: document.getElementById('zoomLabel'),
+      stationTooltip: document.getElementById('stationTooltip'),
+      tipName: document.getElementById('tipName'),
+      tipWard: document.getElementById('tipWard'),
+      tipLines: document.getElementById('tipLines'),
+      mapErrorBanner: document.getElementById('mapErrorBanner'),
+    };
+
+    function showMapError(msg) {
+      if (!el.mapErrorBanner) return;
+      el.mapErrorBanner.textContent = `描画エラー: ${msg}`;
+      el.mapErrorBanner.classList.remove('hidden');
+    }
+
+    function clearMapError() {
+      if (!el.mapErrorBanner) return;
+      el.mapErrorBanner.classList.add('hidden');
+      el.mapErrorBanner.textContent = '';
+    }
+
+    // =========================================================
+    // 4.5 Web Audio API サウンドエンジン（SE & BGM）
+    // =========================================================
+    const audioEngine = {
+      ctx: null,
+      masterGain: null,
+      seEnabled: true,
+      bgmEnabled: false,
+      volume: 0.35,
+      bgmTimer: null,
+      bgmStep: 0,
+      lastStepTime: 0,
+
+      ensureContext() {
+        try {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            this.ctx = new AudioCtx();
+            this.masterGain = this.ctx.createGain();
+            this.masterGain.gain.value = this.volume;
+            this.masterGain.connect(this.ctx.destination);
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        } catch (err) {
+          console.warn('AudioContext init failed:', err);
+          return null;
+        }
+      },
+
+      setVolume(val01) {
+        this.volume = Math.max(0, Math.min(1, val01));
+        if (this.masterGain && this.ctx) {
+          try {
+            this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
+          } catch (_) {}
+        }
+      },
+
+      playTone(freq, duration, type = 'sine', gainPeak = 0.18, delay = 0, endFreq = null) {
+        if (!this.seEnabled) return;
+        const ctx = this.ensureContext();
+        if (!ctx || !this.masterGain) return;
+        try {
+          const now = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (endFreq !== null) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+          }
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(gainPeak, now + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (_) {}
+      },
+
+      playSelect() {
+        this.playTone(987.77, 0.07, 'triangle', 0.14, 0);
+        this.playTone(1318.51, 0.09, 'sine', 0.12, 0.045);
+      },
+
+      playDiceRoll(finalValue) {
+        if (!this.seEnabled) return;
+        for (let i = 0; i < 5; i++) {
+          const f = 360 + ((i * 73) % 240);
+          this.playTone(f, 0.04, 'square', 0.045, i * 0.055);
+        }
+        const base = 523.25 + (finalValue || 1) * 35;
+        this.playTone(base, 0.14, 'triangle', 0.18, 0.30, base * 1.18);
+      },
+
+      playStep(isAI = false) {
+        if (!this.seEnabled) return;
+        const nowMs = performance.now();
+        if (isAI && nowMs - this.lastStepTime < 190) return;
+        this.lastStepTime = nowMs;
+        this.playTone(783.99, 0.08, 'sine', isAI ? 0.08 : 0.13, 0);
+      },
+
+      playTerminal() {
+        this.playTone(329.63, 0.14, 'triangle', 0.16, 0, 220);
+        this.playTone(220, 0.18, 'sine', 0.14, 0.09, 164.81);
+      },
+
+      playGoal() {
+        this.playTone(523.25, 0.16, 'triangle', 0.2, 0);
+        this.playTone(659.25, 0.16, 'triangle', 0.2, 0.12);
+        this.playTone(783.99, 0.34, 'triangle', 0.22, 0.24);
+      },
+
+      playWin() {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((n, idx) => {
+          this.playTone(n, idx === notes.length - 1 ? 0.55 : 0.16, 'triangle', 0.22, idx * 0.13);
+        });
+      },
+
+      startBGM() {
+        if (this.bgmTimer) return;
+        const ctx = this.ensureContext();
+        if (!ctx || !this.masterGain) return;
+        const chords = [
+          [261.63, 329.63, 392.00], // Cmaj
+          [220.00, 261.63, 329.63], // Am
+          [174.61, 220.00, 261.63], // Fmaj
+          [196.00, 246.94, 392.00], // G
+        ];
+        const tick = () => {
+          if (!this.bgmEnabled || !this.ctx || !this.masterGain) return;
+          try {
+            if (this.ctx.state === 'running') {
+              const chord = chords[Math.floor(this.bgmStep / 4) % chords.length];
+              const noteFreq = chord[this.bgmStep % chord.length];
+              const now = this.ctx.currentTime;
+              const osc = this.ctx.createOscillator();
+              const gain = this.ctx.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(noteFreq, now);
+              gain.gain.setValueAtTime(0.0001, now);
+              gain.gain.linearRampToValueAtTime(0.055, now + 0.08);
+              gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.62);
+              osc.connect(gain);
+              gain.connect(this.masterGain);
+              osc.start(now);
+              osc.stop(now + 0.66);
+              this.bgmStep += 1;
+            }
+          } catch (_) {}
+          this.bgmTimer = setTimeout(tick, 460);
+        };
+        tick();
+      },
+
+      stopBGM() {
+        if (this.bgmTimer) {
+          clearTimeout(this.bgmTimer);
+          this.bgmTimer = null;
+        }
+      },
+
+      syncUI() {
+        if (el.seToggleBtn) {
+          el.seToggleBtn.textContent = this.seEnabled ? '🔊 SE ON' : '🔇 SE OFF';
+          el.seToggleBtn.className = this.seEnabled
+            ? 'px-2 py-1 rounded-md text-xs font-semibold bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300 transition'
+            : 'px-2 py-1 rounded-md text-xs font-semibold bg-white hover:bg-slate-50 text-slate-500 border border-slate-300 transition';
+        }
+        if (el.bgmToggleBtn) {
+          el.bgmToggleBtn.textContent = this.bgmEnabled ? '🎵 BGM ON' : '🎵 BGM OFF';
+          el.bgmToggleBtn.className = this.bgmEnabled
+            ? 'px-2 py-1 rounded-md text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 transition'
+            : 'px-2 py-1 rounded-md text-xs font-semibold bg-white hover:bg-slate-50 text-slate-500 border border-slate-300 transition';
+        }
+      },
+    };
+
+    // =========================================================
+    // 5. 初期化＆ゴール駅抽選＆ゲームロジック
+    // =========================================================
+    function pickRandomGoalStation(excludeIds = new Set()) {
+      const candidates = STATIONS.filter(s => s.id !== 'tokyo' && !excludeIds.has(s.id));
+      const pool = candidates.length > 0 ? candidates : STATIONS.filter(s => s.id !== 'tokyo');
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      return picked ? picked.id : 'shinjuku';
+    }
+
+    function initGame() {
+      if (state.aiTimer) clearTimeout(state.aiTimer);
+      if (state.stepTimer) clearTimeout(state.stepTimer);
+      const count = Number(el.playerCountSelect.value);
+      const mode = el.modeSelect.value;
+
+      state.players = Array.from({ length: count }, (_, i) => ({
+        id: i,
+        name: mode === 'ai' && i > 0 ? `AI-${i}` : `プレイヤー${i + 1}`,
+        isAI: mode === 'ai' && i > 0,
+        color: PLAYER_COLORS[i],
+        stationId: 'tokyo',
+        activeLine: null,
+        direction: null,
+        score: 0,
+      }));
+
+      state.currentPlayerIdx = 0;
+      state.turn = 1;
+      state.remainingSteps = 0;
+      state.phase = 'roll';
+      state.diceValue = null;
+      state.lastGoalStationId = null;
+      state.goalStationId = pickRandomGoalStation(new Set(['tokyo']));
+      state.logs = [];
+      el.winModal.classList.add('hidden');
+
+      const goalSt = stationMap.get(state.goalStationId);
+      addLog(`ゲーム開始！最初のゴール駅は「${goalSt.name}（${goalSt.ward}）」です。`);
+      updateUI();
+      scheduleAIIfNeeded();
+    }
+
+    function currentPlayer() {
+      return state.players[state.currentPlayerIdx];
+    }
+
+    function addLog(text) {
+      const time = new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      state.logs.unshift({ time, text });
+      if (state.logs.length > 60) state.logs.pop();
+    }
+
+    function getRouteOptionsForPlayer(player) {
+      if (!player) return [];
+      if (player.stationId === 'tokyo') {
+        return TOKYO_DEPARTURES.map(dep => ({
+          line: dep.line,
+          dir: dep.dir,
+          nextId: dep.nextId,
+          label: dep.label,
+        }));
+      }
+
+      const st = stationMap.get(player.stationId);
+      const options = [];
+      const seen = new Set();
+      const neighbors = adjMap.get(player.stationId) || [];
+
+      for (const { to, line } of neighbors) {
+        const path = linePaths.get(line);
+        let dir = 1;
+        let dirText = '進行';
+
+        if (path) {
+          const currIdx = path.stations.indexOf(player.stationId);
+          const nextIdx = path.stations.indexOf(to);
+          if (currIdx !== -1 && nextIdx !== -1) {
+            if (path.isLoop) {
+              const forwardIdx = (currIdx + 1) % path.stations.length;
+              dir = nextIdx === forwardIdx ? 1 : -1;
+              dirText = dir > 0 ? '外回り' : '内回り';
+            } else {
+              dir = nextIdx > currIdx ? 1 : -1;
+              dirText = dir > 0 ? '正方向' : '逆方向';
+            }
+          }
+        }
+
+        const key = `${line}:${dir}:${to}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        const targetSt = stationMap.get(to);
+        options.push({
+          line,
+          dir,
+          nextId: to,
+          label: `${LINE_NAMES[line] || line} ${dirText}（${targetSt ? targetSt.name : to}方面）`,
+        });
+      }
+
+      // 万が一 st.lines にありながら adjMap に無い路線が残る場合も明示する
+      const presentLines = new Set(options.map(o => o.line));
+      for (const line of (st && st.lines) || []) {
+        if (presentLines.has(line)) continue;
+        const path = linePaths.get(line);
+        const fallbackNext = path ? path.stations.find(id => id !== player.stationId) : null;
+        const targetSt = fallbackNext ? stationMap.get(fallbackNext) : null;
+        options.push({
+          line,
+          dir: 1,
+          nextId: fallbackNext || player.stationId,
+          label: `${LINE_NAMES[line] || line}（${targetSt ? targetSt.name : '接続確認'}方面）`,
+        });
+      }
+
+      return options;
+    }
+
+    function selectRouteOption(player, opt) {
+      if (!player || !opt || state.phase !== 'roll') return;
+      player.activeLine = opt.line;
+      player.direction = opt.dir;
+      audioEngine.playSelect();
+      addLog(`${player.name} が「${opt.label}」を選択しました。`);
+      updateUI();
+    }
+
+    function getNextStationOnLine(player) {
+      if (!player || !player.activeLine || !player.direction) return null;
+      const path = linePaths.get(player.activeLine);
+      if (!path) return null;
+      const idx = path.stations.indexOf(player.stationId);
+      if (idx === -1) return null;
+
+      if (path.isLoop) {
+        const nextIdx = (idx + player.direction + path.stations.length) % path.stations.length;
+        return path.stations[nextIdx];
+      }
+
+      const nextIdx = idx + player.direction;
+      if (nextIdx < 0 || nextIdx >= path.stations.length) {
+        return null;
+      }
+      return path.stations[nextIdx];
+    }
+
+    function rollDice() {
+      if (state.phase !== 'roll') return;
+      const p = currentPlayer();
+      const options = getRouteOptionsForPlayer(p);
+      if (!p.activeLine || !p.direction) {
+        if (options.length === 0) return;
+        p.activeLine = options[0].line;
+        p.direction = options[0].dir;
+      }
+
+      const dice = Math.floor(Math.random() * 6) + 1;
+      state.diceValue = dice;
+      state.remainingSteps = dice;
+      state.phase = 'moving';
+      audioEngine.playDiceRoll(dice);
+
+      addLog(`${p.name} がサイコロで「${dice}」を出しました。`);
+      updateUI();
+      stepAlongDirection();
+    }
+
+    function handleStopAtStation(player) {
+      const station = stationMap.get(player.stationId);
+      if (!station) {
+        endTurn();
+        return;
+      }
+
+      if (player.stationId === state.goalStationId) {
+        player.score += 1;
+        audioEngine.playGoal();
+        addLog(`🎯 ${player.name} がゴール駅「${station.name}」に停止！ +1点（現在 ${player.score}/${WIN_SCORE}点）`);
+
+        if (player.score >= WIN_SCORE) {
+          state.remainingSteps = 0;
+          state.phase = 'gameover';
+          audioEngine.playWin();
+          updateUI();
+          showWinner(player);
+          return;
+        }
+
+        const exclude = new Set([state.goalStationId, player.stationId]);
+        if (state.lastGoalStationId) exclude.add(state.lastGoalStationId);
+        state.lastGoalStationId = state.goalStationId;
+        state.goalStationId = pickRandomGoalStation(exclude);
+        const nextGoal = stationMap.get(state.goalStationId);
+        addLog(`📍 次のゴール駅は「${nextGoal.name}（${nextGoal.ward}）」に設定されました。`);
+      } else {
+        addLog(`${player.name} が「${station.name}（${station.ward}）」に到着。`);
+      }
+
+      endTurn();
+    }
+
+    function stepAlongDirection() {
+      if (state.phase !== 'moving') return;
+      const p = currentPlayer();
+
+      if (state.remainingSteps <= 0) {
+        handleStopAtStation(p);
+        return;
+      }
+
+      const nextId = getNextStationOnLine(p);
+      if (!nextId) {
+        const terminal = stationMap.get(p.stationId);
+        state.remainingSteps = 0;
+        audioEngine.playTerminal();
+        addLog(`🛑 ${p.name} は路線末端の「${terminal.name}」で停車しました。`);
+        handleStopAtStation(p);
+        return;
+      }
+
+      state.stepTimer = setTimeout(() => {
+        p.stationId = nextId;
+        state.remainingSteps -= 1;
+        audioEngine.playStep(p.isAI);
+
+        // 通過だけでは得点しない（残り歩数が0になった時のみ判定）
+        if (state.remainingSteps > 0 && nextId === state.goalStationId) {
+          const goalSt = stationMap.get(nextId);
+          addLog(`（${p.name} はゴール駅「${goalSt.name}」を通過・残り${state.remainingSteps}歩のため得点なし）`);
+        }
+
+        updateUI();
+        stepAlongDirection();
+      }, 260);
+    }
+
+    function endTurn() {
+      const prevPlayer = currentPlayer();
+      if (prevPlayer) {
+        prevPlayer.activeLine = null;
+        prevPlayer.direction = null;
+      }
+      state.remainingSteps = 0;
+      state.currentPlayerIdx = (state.currentPlayerIdx + 1) % state.players.length;
+      if (state.currentPlayerIdx === 0) state.turn += 1;
+      const nextPlayer = currentPlayer();
+      if (nextPlayer) {
+        nextPlayer.activeLine = null;
+        nextPlayer.direction = null;
+      }
+      state.phase = 'roll';
+      updateUI();
+      scheduleAIIfNeeded();
+    }
+
+    function showWinner(winner) {
+      el.winnerTitle.textContent = `${winner.name} の優勝！`;
+      el.winnerDesc.textContent = `ゴール駅達成 ${winner.score}点（目標 ${WIN_SCORE}点）に到達しました（Turn ${state.turn}）。`;
+      el.winModal.classList.remove('hidden');
+    }
+
+    function scheduleAIIfNeeded() {
+      const p = currentPlayer();
+      if (p && state.phase === 'roll' && p.isAI) {
+        const options = getRouteOptionsForPlayer(p);
+        if (options.length > 0) {
+          const picked = options[Math.floor(Math.random() * options.length)];
+          p.activeLine = picked.line;
+          p.direction = picked.dir;
+        }
+        state.aiTimer = setTimeout(() => rollDice(), 650);
+      }
+    }
+
+    // =========================================================
+    // 6. UI描画
+    // =========================================================
+    function updateUI() {
+      const p = currentPlayer();
+      if (!p) return;
+
+      const goalSt = stationMap.get(state.goalStationId);
+      el.goalStationName.textContent = goalSt ? goalSt.name : '-';
+      el.goalStationWard.textContent = goalSt ? `${goalSt.ward}（停止で+1点）` : '-';
+
+      el.turnCounter.textContent = `Turn ${state.turn}`;
+      el.currentPlayerBadge.style.backgroundColor = p.color;
+      el.currentPlayerName.textContent = `${p.name}${p.isAI ? ' (AI)' : ''}`;
+      el.currentStationText.textContent = `現在地: ${stationMap.get(p.stationId).name} (${p.score}/${WIN_SCORE}点)`;
+      el.diceDisplay.textContent = state.diceValue ?? '-';
+
+      el.rollDiceBtn.disabled = state.phase !== 'roll' || p.isAI;
+      if (state.phase === 'roll') {
+        el.statusMessage.textContent = p.isAI
+          ? `${p.name} が思考中...`
+          : '';
+      } else if (state.phase === 'moving') {
+        el.statusMessage.textContent = `進行中... 残り ${state.remainingSteps} 歩`;
+      } else if (state.phase === 'gameover') {
+        el.statusMessage.textContent = 'ゲーム終了！';
+      }
+      el.statusMessage.classList.toggle('hidden', !el.statusMessage.textContent);
+      el.remainingStepsBadge.textContent = `残り ${state.remainingSteps} 歩`;
+      el.branchChoices.innerHTML = '';
+
+      if (state.phase === 'roll' && !p.isAI) {
+        const options = getRouteOptionsForPlayer(p);
+        options.forEach(opt => {
+          const isSelected = p.activeLine === opt.line && p.direction === opt.dir;
+          const btn = document.createElement('button');
+          btn.className = `w-full flex items-center justify-between px-3 py-2 rounded-xl border text-left text-xs transition ${
+            isSelected
+              ? 'bg-amber-50 border-amber-500 text-amber-950 font-semibold'
+              : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-800'
+          }`;
+          btn.innerHTML = `
+            <span class="flex items-center gap-2">
+              <i class="w-2.5 h-2.5 rounded-full" style="background:${LINE_COLORS[opt.line] || '#64748b'}"></i>
+              ${opt.label}
+            </span>
+            <span class="text-[11px] font-bold">${isSelected ? '選択中' : '選択'}</span>
+          `;
+          btn.addEventListener('click', () => selectRouteOption(p, opt));
+          el.branchChoices.appendChild(btn);
+        });
+      } else if (state.phase === 'moving' && p.activeLine) {
+        const lineLabel = LINE_NAMES[p.activeLine] || p.activeLine;
+        const dirLabel = p.direction > 0 ? '正方向' : '逆方向';
+        el.branchChoices.innerHTML = `
+          <div class="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+            今回の進行: <span class="font-bold">${lineLabel}</span>（${dirLabel}）
+          </div>
+        `;
+      } else {
+        el.branchChoices.innerHTML = `
+          <div class="text-xs text-slate-500">路線・方向はターンごとに選択できます。</div>
+        `;
+      }
+
+      el.playersList.innerHTML = '';
+      state.players.forEach((pl, idx) => {
+        const st = stationMap.get(pl.stationId);
+        const card = document.createElement('div');
+        card.className = `flex items-center justify-between px-3 py-2 rounded-xl border text-xs ${
+          idx === state.currentPlayerIdx ? 'bg-sky-50 border-sky-400' : 'bg-slate-50 border-slate-200'
+        }`;
+        card.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-3 h-3 rounded-full shrink-0" style="background:${pl.color}"></span>
+            <div class="truncate">
+              <div class="font-semibold text-slate-900 truncate">${pl.name}</div>
+              <div class="text-[11px] text-slate-500 truncate">${st.name}</div>
+            </div>
+          </div>
+          <span class="font-bold text-rose-700 shrink-0 ml-2">${pl.score}/${WIN_SCORE}点</span>
+        `;
+        el.playersList.appendChild(card);
+      });
+
+      el.eventLog.innerHTML = state.logs
+        .map(l => `<div class="text-slate-700 leading-snug"><span class="text-slate-400 mr-1.5">${l.time}</span>${l.text}</div>`)
+        .join('');
+
+      el.zoomLabel.textContent = `${Math.round(state.camera.zoom * 100)}%`;
+    }
+
+    // =========================================================
+    // 7. Canvas描画＆ズーム・パン操作
+    // =========================================================
+    function resizeCanvas() {
+      const parent = canvas.parentElement;
+      if (!parent) return;
+      const rect = parent.getBoundingClientRect();
+      const w = Math.max(320, Math.floor(rect.width || parent.clientWidth || window.innerWidth * 0.7));
+      const h = Math.max(320, Math.floor(rect.height || parent.clientHeight || window.innerHeight * 0.65));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function screenToWorld(sx, sy) {
+      const rect = canvas.getBoundingClientRect();
+      const px = sx - rect.left;
+      const py = sy - rect.top;
+      return {
+        x: (px - state.camera.x) / state.camera.zoom,
+        y: (py - state.camera.y) / state.camera.zoom,
+      };
+    }
+
+    function getNetworkBounds() {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const st of STATIONS) {
+        if (st.x < minX) minX = st.x;
+        if (st.y < minY) minY = st.y;
+        if (st.x > maxX) maxX = st.x;
+        if (st.y > maxY) maxY = st.y;
+      }
+      return {
+        minX,
+        minY,
+        maxX,
+        maxY,
+        centerX: (minX + maxX) * 0.5,
+        centerY: (minY + maxY) * 0.5,
+        width: Math.max(1, maxX - minX),
+        height: Math.max(1, maxY - minY),
+      };
+    }
+
+    function resetCamera100() {
+      const parent = canvas.parentElement;
+      const rect = parent ? parent.getBoundingClientRect() : { width: 800, height: 600 };
+      const w = Math.max(320, rect.width || 800);
+      const h = Math.max(320, rect.height || 600);
+      const b = getNetworkBounds();
+      state.camera.zoom = 1.0;
+      state.camera.x = w * 0.5 - b.centerX * state.camera.zoom;
+      state.camera.y = h * 0.5 - b.centerY * state.camera.zoom;
+      updateUI();
+    }
+
+    function fitCamera() {
+      const parent = canvas.parentElement;
+      const rect = parent ? parent.getBoundingClientRect() : { width: 800, height: 600 };
+      const w = Math.max(320, rect.width || 800);
+      const h = Math.max(320, rect.height || 600);
+      const b = getNetworkBounds();
+      const pad = 90;
+      const scaleX = (w - pad * 2) / b.width;
+      const scaleY = (h - pad * 2) / b.height;
+      const zoom = Math.max(0.5, Math.min(2.0, Math.min(scaleX, scaleY)));
+      state.camera.zoom = zoom;
+      state.camera.x = w * 0.5 - b.centerX * zoom;
+      state.camera.y = h * 0.5 - b.centerY * zoom;
+      updateUI();
+    }
+
+    function drawMap() {
+      try {
+        const parent = canvas.parentElement;
+        if (!parent) return;
+        const rect = parent.getBoundingClientRect();
+        const w = Math.max(1, rect.width || parent.clientWidth);
+        const h = Math.max(1, rect.height || parent.clientHeight);
+        if (canvas.width === 0 || canvas.height === 0) {
+          resizeCanvas();
+        }
+
+        if (!state.isDragging && state.activePointers.size === 0) {
+          state.camera.x += state.velocity.x;
+          state.camera.y += state.velocity.y;
+          state.velocity.x *= 0.9;
+          state.velocity.y *= 0.9;
+          if (Math.hypot(state.velocity.x, state.velocity.y) < 0.08) {
+            state.velocity.x = 0;
+            state.velocity.y = 0;
+          }
+        }
+
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.save();
+        ctx.translate(state.camera.x, state.camera.y);
+        ctx.scale(state.camera.zoom, state.camera.zoom);
+
+        // 路線エッジ描画
+        for (const [aId, bId, line] of VALID_EDGES) {
+          const a = stationMap.get(aId);
+          const b = stationMap.get(bId);
+          if (!a || !b) continue;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.strokeStyle = LINE_COLORS[line] || '#94a3b8';
+          ctx.lineWidth = line === 'JY' ? 6 : 4;
+          ctx.lineCap = 'round';
+          ctx.globalAlpha = 0.9;
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+
+        const activePlayer = currentPlayer();
+        const nextStationId = activePlayer ? getNextStationOnLine(activePlayer) : null;
+        const candidateIds = new Set(nextStationId ? [nextStationId] : []);
+
+        // 駅ノード描画
+        for (const st of STATIONS) {
+          const isCandidate = candidateIds.has(st.id);
+          const isHovered = state.hoveredStationId === st.id;
+          const isGoal = st.id === state.goalStationId;
+
+          if (isCandidate) {
+            const pulse = 13 + Math.sin(performance.now() * 0.008) * 3;
+            ctx.beginPath();
+            ctx.arc(st.x, st.y, pulse, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(16, 185, 129, 0.18)';
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#059669';
+            ctx.stroke();
+          }
+
+          if (isGoal) {
+            const pulse = 16 + Math.sin(performance.now() * 0.007) * 2.5;
+            ctx.beginPath();
+            ctx.arc(st.x, st.y, pulse, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(225, 29, 72, 0.15)';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#e11d48';
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(st.x, st.y, 11, 0, Math.PI * 2);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#9f1239';
+            ctx.stroke();
+          }
+
+          ctx.beginPath();
+          ctx.arc(st.x, st.y, isGoal ? 8 : (st.lines.length >= 3 ? 6 : 4.5), 0, Math.PI * 2);
+          ctx.fillStyle = isGoal ? '#e11d48' : (st.lines.length >= 3 ? '#ffffff' : '#f8fafc');
+          ctx.fill();
+          ctx.lineWidth = isHovered ? 3 : 2;
+          ctx.strokeStyle = '#0f172a';
+          ctx.stroke();
+
+          if (state.camera.zoom >= 0.72 || isGoal || st.lines.length >= 2 || isHovered || isCandidate) {
+            ctx.font = `${isGoal || st.lines.length >= 3 ? 'bold' : '500'} 10.5px "Noto Sans JP", sans-serif`;
+            ctx.fillStyle = isGoal ? '#be123c' : (isCandidate ? '#047857' : (isHovered ? '#0f172a' : '#334155'));
+            const label = isGoal ? `GOAL:${st.name}` : st.name;
+            ctx.fillText(label, st.x + 11, st.y + 3.5);
+          }
+        }
+
+        // プレイヤー駒描画
+        const atStation = new Map();
+        state.players.forEach(p => {
+          if (!atStation.has(p.stationId)) atStation.set(p.stationId, []);
+          atStation.get(p.stationId).push(p);
+        });
+
+        atStation.forEach((group, stId) => {
+          const st = stationMap.get(stId);
+          if (!st) return;
+          group.forEach((p, i) => {
+            const angle = (i / group.length) * Math.PI * 2;
+            const radius = group.length > 1 ? 10 : 0;
+            const px = st.x + Math.cos(angle) * radius;
+            const py = st.y + Math.sin(angle) * radius;
+
+            ctx.beginPath();
+            ctx.arc(px, py, 9.5, 0, Math.PI * 2);
+            ctx.fillStyle = p.color;
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 9px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(String(p.id + 1), px, py + 0.5);
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'alphabetic';
+          });
+        });
+
+        ctx.restore();
+        clearMapError();
+      } catch (err) {
+        console.error('Canvas draw error:', err);
+        showMapError(err && err.message ? err.message : String(err));
+      }
+    }
+
+    function renderLoop() {
+      drawMap();
+      requestAnimationFrame(renderLoop);
+    }
+
+    // =========================================================
+    // 8. Googleマップ風 ポインタ＆タッチイベント
+    // =========================================================
+    function zoomAtPoint(clientX, clientY, factor) {
+      const rect = canvas.getBoundingClientRect();
+      const mx = clientX - rect.left;
+      const my = clientY - rect.top;
+      const nextZoom = Math.max(0.5, Math.min(2.0, state.camera.zoom * factor));
+      state.camera.x = mx - (mx - state.camera.x) * (nextZoom / state.camera.zoom);
+      state.camera.y = my - (my - state.camera.y) * (nextZoom / state.camera.zoom);
+      state.camera.zoom = nextZoom;
+      updateUI();
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      state.velocity = { x: 0, y: 0 };
+
+      if (state.activePointers.size === 1) {
+        state.isDragging = true;
+        state.pointerMoved = false;
+        state.dragStart = { x: e.clientX - state.camera.x, y: e.clientY - state.camera.y };
+      } else if (state.activePointers.size === 2) {
+        state.isDragging = false;
+        const pts = Array.from(state.activePointers.values());
+        state.pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        state.pinchStartZoom = state.camera.zoom;
+        const midX = (pts[0].x + pts[1].x) * 0.5;
+        const midY = (pts[0].y + pts[1].y) * 0.5;
+        state.pinchWorldAnchor = screenToWorld(midX, midY);
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (state.activePointers.has(e.pointerId)) {
+        const prev = state.activePointers.get(e.pointerId);
+        const dx = e.clientX - prev.x;
+        const dy = e.clientY - prev.y;
+        state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (state.activePointers.size === 1 && state.isDragging) {
+          if (Math.hypot(dx, dy) > 4) state.pointerMoved = true;
+          const nextX = e.clientX - state.dragStart.x;
+          const nextY = e.clientY - state.dragStart.y;
+          state.velocity.x = nextX - state.camera.x;
+          state.velocity.y = nextY - state.camera.y;
+          state.camera.x = nextX;
+          state.camera.y = nextY;
+          return;
+        }
+
+        if (state.activePointers.size === 2 && state.pinchStartDist && state.pinchWorldAnchor) {
+          const pts = Array.from(state.activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const scale = dist / state.pinchStartDist;
+          const nextZoom = Math.max(0.5, Math.min(2.0, state.pinchStartZoom * scale));
+          const rect = canvas.getBoundingClientRect();
+          const midX = (pts[0].x + pts[1].x) * 0.5 - rect.left;
+          const midY = (pts[0].y + pts[1].y) * 0.5 - rect.top;
+          state.camera.zoom = nextZoom;
+          state.camera.x = midX - state.pinchWorldAnchor.x * nextZoom;
+          state.camera.y = midY - state.pinchWorldAnchor.y * nextZoom;
+          updateUI();
+          return;
+        }
+      }
+
+      const world = screenToWorld(e.clientX, e.clientY);
+      let hit = null;
+      for (const st of STATIONS) {
+        if (Math.hypot(st.x - world.x, st.y - world.y) <= 12) {
+          hit = st;
+          break;
+        }
+      }
+      state.hoveredStationId = hit ? hit.id : null;
+      if (hit) {
+        el.stationTooltip.classList.remove('hidden');
+        el.tipName.textContent = hit.id === state.goalStationId ? `GOAL: ${hit.name}` : hit.name;
+        el.tipWard.textContent = hit.ward;
+        el.tipLines.textContent = `路線: ${hit.lines.map(l => LINE_NAMES[l] || l).join(' / ')}`;
+      } else {
+        el.stationTooltip.classList.add('hidden');
+      }
+    });
+
+    function handlePointerEnd(e) {
+      const wasTap = state.activePointers.size === 1 && !state.pointerMoved;
+      state.activePointers.delete(e.pointerId);
+      if (state.activePointers.size < 2) {
+        state.pinchStartDist = null;
+        state.pinchWorldAnchor = null;
+      }
+      if (state.activePointers.size === 0) {
+        state.isDragging = false;
+      }
+
+      if (wasTap) {
+        const world = screenToWorld(e.clientX, e.clientY);
+        let tappedStation = null;
+        for (const st of STATIONS) {
+          if (Math.hypot(st.x - world.x, st.y - world.y) <= 14) {
+            tappedStation = st;
+            break;
+          }
+        }
+
+        const activePlayer = currentPlayer();
+        if (state.phase === 'roll' && activePlayer && !activePlayer.isAI && tappedStation) {
+          const options = getRouteOptionsForPlayer(activePlayer);
+          const matched = options.find(opt => opt.nextId === tappedStation.id);
+          if (matched) {
+            selectRouteOption(activePlayer, matched);
+            return;
+          }
+        }
+
+        const now = Date.now();
+        if (now - state.lastTapTime < 280) {
+          zoomAtPoint(e.clientX, e.clientY, 1.35);
+          state.lastTapTime = 0;
+        } else {
+          state.lastTapTime = now;
+        }
+      }
+    }
+
+    canvas.addEventListener('pointerup', handlePointerEnd);
+    canvas.addEventListener('pointercancel', handlePointerEnd);
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      zoomAtPoint(e.clientX, e.clientY, e.deltaY < 0 ? 1.14 : 0.88);
+    }, { passive: false });
+
+    el.zoomInBtn.addEventListener('click', () => {
+      state.camera.zoom = Math.min(2.0, state.camera.zoom * 1.18);
+      updateUI();
+    });
+    el.zoomOutBtn.addEventListener('click', () => {
+      state.camera.zoom = Math.max(0.5, state.camera.zoom * 0.84);
+      updateUI();
+    });
+    el.resetViewBtn.addEventListener('click', resetCamera100);
+    el.fitViewBtn.addEventListener('click', fitCamera);
+
+    el.rollDiceBtn.addEventListener('click', rollDice);
+    el.resetBtn.addEventListener('click', initGame);
+    el.playAgainBtn.addEventListener('click', initGame);
+    el.playerCountSelect.addEventListener('change', initGame);
+    el.modeSelect.addEventListener('change', initGame);
+
+    el.seToggleBtn.addEventListener('click', () => {
+      audioEngine.seEnabled = !audioEngine.seEnabled;
+      if (audioEngine.seEnabled) {
+        audioEngine.ensureContext();
+        audioEngine.playSelect();
+      }
+      audioEngine.syncUI();
+    });
+
+    el.bgmToggleBtn.addEventListener('click', () => {
+      audioEngine.bgmEnabled = !audioEngine.bgmEnabled;
+      if (audioEngine.bgmEnabled) {
+        audioEngine.startBGM();
+      } else {
+        audioEngine.stopBGM();
+      }
+      audioEngine.syncUI();
+    });
+
+    el.volumeSlider.addEventListener('input', (e) => {
+      audioEngine.setVolume(Number(e.target.value) / 100);
+    });
+
+    el.rulesBtn.addEventListener('click', () => el.rulesModal.classList.remove('hidden'));
+    el.closeRulesBtn.addEventListener('click', () => el.rulesModal.classList.add('hidden'));
+
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+    });
+
+    if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
+      const ro = new ResizeObserver(() => {
+        resizeCanvas();
+      });
+      ro.observe(canvas.parentElement);
+    }
+
+    window.addEventListener('error', (e) => {
+      showMapError(e.message || '予期しないスクリプトエラー');
+    });
+
+    // 起動
+    resizeCanvas();
+    resetCamera100();
+    initGame();
+    audioEngine.syncUI();
+    requestAnimationFrame(renderLoop);
+  </script>
+</body>
+</html>
